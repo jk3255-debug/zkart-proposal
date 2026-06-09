@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZKart — Product Improvement Proposal · Hazel Kang</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+:root { --orange:#F15A24; --navy:#0D1117; --teal:#0D9488; --bg:#F5F4F1; }
+* { box-sizing:border-box; margin:0; padding:0; }
+html { scroll-behavior:smooth; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif; background:transparent; color:#111827; overflow-x:hidden; }
+/* ── Continuous background canvas ── */
+#bg-canvas { position:fixed; inset:0; z-index:-10; will-change:background-color; }
+
+/* ── Scroll progress bar ── */
+#progress-bar { position:fixed; top:0; left:0; height:2.5px; background:var(--orange); z-index:1000; width:0%; transition:width .1s linear; box-shadow:0 0 8px rgba(241,90,36,.5); }
+
+/* ── Sticky header ── */
+#site-header { position:fixed; top:0; left:0; right:0; z-index:200; padding:0 48px; height:56px; display:flex; align-items:center; justify-content:space-between; transition:background .4s,backdrop-filter .4s; }
+#site-header.scrolled { background:rgba(255,255,255,.88); backdrop-filter:blur(16px); box-shadow:0 1px 0 rgba(0,0,0,.06); }
+#site-header.on-dark { background:rgba(14,16,24,.7); backdrop-filter:blur(16px); }
+.header-logo { display:flex; align-items:center; gap:10px; }
+.header-logo .z-mark { width:30px; height:30px; border-radius:8px; background:var(--orange); display:flex; align-items:center; justify-content:center; font-weight:900; font-size:15px; color:white; box-shadow:0 2px 8px rgba(241,90,36,.35); }
+.header-logo span { font-weight:700; font-size:14px; color:white; transition:color .4s; }
+#site-header.scrolled .header-logo span { color:#111827; }
+.header-section { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:rgba(255,255,255,.5); transition:color .4s; }
+#site-header.scrolled .header-section { color:#9CA3AF; }
+
+/* ── Dot nav ── */
+#dot-nav { position:fixed; right:22px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:10px; z-index:300; }
+.dot { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.3); cursor:pointer; transition:all .3s cubic-bezier(.34,1.56,.64,1); border:1.5px solid rgba(255,255,255,.15); }
+.dot.on-light { background:rgba(0,0,0,.18); border-color:rgba(0,0,0,.1); }
+.dot.active { background:var(--orange) !important; border-color:var(--orange) !important; transform:scale(1.55); box-shadow:0 0 0 3px rgba(241,90,36,.22); }
+.dot-label { position:absolute; right:20px; top:50%; transform:translateY(-50%); font-size:10px; font-weight:600; color:rgba(255,255,255,.6); white-space:nowrap; opacity:0; pointer-events:none; transition:opacity .2s; }
+.dot:hover .dot-label { opacity:1; }
+
+/* ── Full-screen sections ── */
+.scroll-section { min-height:100vh; width:100%; position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
+.section-inner { max-width:1120px; margin:0 auto; padding:0 48px; width:100%; }
+
+/* ── Scroll-reveal base ── */
+.sr { opacity:0; transform:translateY(32px); transition:opacity .7s cubic-bezier(.4,0,.2,1), transform .7s cubic-bezier(.4,0,.2,1); }
+.sr.vis { opacity:1; transform:none; }
+.sr-left  { opacity:0; transform:translateX(-40px); transition:opacity .7s ease, transform .7s cubic-bezier(.4,0,.2,1); }
+.sr-left.vis  { opacity:1; transform:none; }
+.sr-right { opacity:0; transform:translateX(40px); transition:opacity .7s ease, transform .7s cubic-bezier(.4,0,.2,1); }
+.sr-right.vis { opacity:1; transform:none; }
+.sd1 { transition-delay:.08s; } .sd2 { transition-delay:.16s; } .sd3 { transition-delay:.24s; }
+.sd4 { transition-delay:.32s; } .sd5 { transition-delay:.40s; } .sd6 { transition-delay:.48s; }
+
+/* ── Word-level reveal for big headlines ── */
+.hero-word { display:inline-block; opacity:0; transform:translateY(28px) rotateX(12deg); transition:opacity .6s ease, transform .6s cubic-bezier(.4,0,.2,1); }
+.section-in .hero-word { opacity:1; transform:none; }
+
+/* ── Dot grid ── */
+.dot-grid { background-image:radial-gradient(circle,rgba(255,255,255,.1) 1px,transparent 1px); background-size:28px 28px; }
+
+/* ── Cursor glow ── */
+.cursor-glow { position:absolute; inset:0; pointer-events:none; z-index:1; border-radius:inherit; opacity:0; transition:opacity .5s; }
+.dark-hero:hover .cursor-glow { opacity:1; }
+.dark-hero { position:relative; }
+
+/* ── Grain overlay on dark sections ── */
+.grain::after { content:''; position:absolute; inset:0; pointer-events:none; z-index:0; border-radius:inherit;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity:.03; mix-blend-mode:overlay; }
+
+/* ── Scroll indicator (bottom of hero) ── */
+.scroll-hint { position:absolute; bottom:36px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:6px; opacity:.45; animation:hintBob 2s ease-in-out infinite; }
+@keyframes hintBob { 0%,100%{transform:translateX(-50%) translateY(0)} 50%{transform:translateX(-50%) translateY(6px)} }
+.scroll-hint-line { width:1px; height:36px; background:linear-gradient(to bottom, rgba(255,255,255,.6), transparent); }
+
+/* ── Base card ── */
+.card { background:white; border-radius:16px; box-shadow:0 1px 3px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04); }
+
+/* ── Direction-aware info card ── */
+.info-card { background:white; border-radius:16px; box-shadow:0 1px 3px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04); position:relative; overflow:hidden; transition:box-shadow .25s,transform .25s; }
+.info-card:hover { box-shadow:0 8px 20px rgba(0,0,0,.08),0 28px 48px rgba(0,0,0,.06); transform:translateY(-3px); }
+.ic-overlay { position:absolute; inset:0; pointer-events:none; z-index:0; transition:transform .38s cubic-bezier(.4,0,.2,1); }
+.info-card[data-dir="bottom"] .ic-overlay { transform:translateY(100%); background:linear-gradient(160deg,rgba(241,90,36,.07),rgba(13,148,136,.04)); }
+.info-card[data-dir="top"]    .ic-overlay { transform:translateY(-100%); background:linear-gradient(340deg,rgba(241,90,36,.07),rgba(13,148,136,.04)); }
+.info-card[data-dir="right"]  .ic-overlay { transform:translateX(100%); background:linear-gradient(270deg,rgba(241,90,36,.07),rgba(13,148,136,.04)); }
+.info-card[data-dir="left"]   .ic-overlay { transform:translateX(-100%); background:linear-gradient(90deg,rgba(241,90,36,.07),rgba(13,148,136,.04)); }
+.info-card:hover .ic-overlay { transform:translate(0,0) !important; }
+.ic-content { position:relative; z-index:1; }
+
+/* ── Journey step cards ── */
+.jstep-card { min-width:94px; border-radius:16px; padding:14px 10px 12px; cursor:pointer; transition:all .3s cubic-bezier(.34,1.56,.64,1); border:2px solid #F3F4F6; background:white; flex-shrink:0; text-align:center; display:flex; flex-direction:column; align-items:center; gap:5px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+.jstep-card:hover { transform:translateY(-5px); box-shadow:0 10px 28px rgba(0,0,0,.1); }
+.jstep-card.js-active { border-color:var(--orange); box-shadow:0 8px 28px rgba(241,90,36,.22); transform:translateY(-3px); }
+.jstep-card.js-active .jstep-num { background:var(--orange); color:white; border-color:var(--orange); }
+.jstep-icon { font-size:24px; line-height:1; }
+.jstep-label { font-size:9.5px; font-weight:700; color:#374151; line-height:1.2; max-width:80px; }
+.jstep-num { width:20px; height:20px; border-radius:50%; border:1.5px solid #E5E7EB; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:700; color:#9CA3AF; transition:all .2s; }
+
+/* Journey detail panel */
+.detail-panel { max-height:0; overflow:hidden; transition:max-height .45s cubic-bezier(.4,0,.2,1),opacity .3s ease; opacity:0; }
+.detail-panel.open { max-height:340px; opacity:1; }
+
+/* Emotion curve */
+#emotion-path { stroke-dasharray:1400; stroke-dashoffset:1400; transition:stroke-dashoffset 2.2s cubic-bezier(.4,0,.2,1); }
+#emotion-path.drawn { stroke-dashoffset:0; }
+#emotion-fill { opacity:0; transition:opacity 2.5s ease; }
+#emotion-fill.drawn { opacity:1; }
+.emot-dot { cursor:pointer; transition:r .18s; }
+
+/* ── Audit stat heroes ── */
+.stat-hero { background:white; border-radius:20px; padding:28px 20px; text-align:center; position:relative; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.04); transition:transform .25s,box-shadow .25s; }
+.stat-hero:hover { transform:translateY(-4px); box-shadow:0 12px 32px rgba(0,0,0,.1); }
+.stat-hero-num { font-size:56px; font-weight:900; line-height:1; letter-spacing:-.04em; }
+.stat-hero-label { font-size:10.5px; font-weight:700; color:#9CA3AF; margin-top:6px; letter-spacing:.06em; text-transform:uppercase; }
+.stat-hero-bar { position:absolute; bottom:0; left:0; right:0; height:4px; }
+.stat-hero-glow { position:absolute; width:100px; height:100px; border-radius:50%; top:-20px; right:-20px; pointer-events:none; }
+
+/* Priority Matrix */
+.issue-bubble { position:absolute; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:800; cursor:pointer; transition:transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .2s; transform:scale(0); border:2.5px solid rgba(255,255,255,.5); color:white; z-index:2; }
+.issue-bubble.grown { transform:scale(1); }
+.issue-bubble:hover { transform:scale(1.25) !important; z-index:10; }
+.ib-tip { position:absolute; background:#111827; color:white; font-size:11px; font-weight:500; padding:6px 10px; border-radius:8px; white-space:nowrap; pointer-events:none; z-index:30; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%); opacity:0; transition:opacity .15s; line-height:1.4; }
+.issue-bubble:hover .ib-tip { opacity:1; }
+
+/* Swim lanes */
+.swim-lane { flex:1; border-radius:16px; padding:16px 14px; min-height:140px; }
+.swim-card { background:white; border-radius:10px; padding:9px 11px; margin-bottom:7px; font-size:11.5px; font-weight:500; color:#374151; box-shadow:0 1px 4px rgba(0,0,0,.06); display:flex; align-items:center; gap:8px; opacity:0; transform:translateY(8px); transition:opacity .38s,transform .38s; }
+.swim-card.sc-vis { opacity:1; transform:translateY(0); }
+
+/* ── Before/After drag slider ── */
+.ba-wrap { border-radius:20px; margin-bottom:18px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.04),0 12px 32px rgba(0,0,0,.03); transition:box-shadow .25s,transform .25s; position:relative; }
+.ba-wrap:hover { box-shadow:0 8px 24px rgba(0,0,0,.08),0 24px 56px rgba(0,0,0,.06); transform:translateY(-2px); }
+.ba-title { padding:18px 20px 0; font-size:13.5px; font-weight:700; color:#111827; background:white; }
+.ba-slider-body { display:flex; cursor:col-resize; user-select:none; height:210px; margin-top:12px; overflow:hidden; position:relative; }
+/* Two-column split — each col owns its own x-origin, so icons never hide */
+.ba-col { overflow:hidden; overflow-y:auto; padding:16px 18px 16px; flex-shrink:0; }
+.ba-col-after  { width:50%; background:rgba(236,253,245,.65); }
+.ba-col-before { flex:1; background:rgba(255,245,245,.65); }
+/* Vertical divider with handle */
+.ba-split { position:relative; width:2px; background:#E5E7EB; flex-shrink:0; cursor:col-resize; transition:background .15s; z-index:5; }
+.ba-slider-body:hover .ba-split { background:var(--orange); }
+.ba-handle { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:32px; height:32px; border-radius:50%; background:white; border:2px solid #E5E7EB; display:flex; align-items:center; justify-content:center; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.1); transition:border-color .15s,box-shadow .15s,color .15s; color:#9CA3AF; pointer-events:none; white-space:nowrap; }
+.ba-slider-body:hover .ba-handle { border-color:var(--orange); box-shadow:0 3px 14px rgba(241,90,36,.28); color:var(--orange); }
+.ba-col-label { font-size:10px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; margin-bottom:10px; display:flex; align-items:center; gap:5px; }
+.ba-label-after  { color:#059669; }
+.ba-label-before { color:#DC2626; }
+.ba-row { display:flex; gap:7px; align-items:flex-start; margin-bottom:8px; font-size:12px; color:#374151; line-height:1.5; }
+/* Cursor glow on BA wraps */
+.ba-glow { position:absolute; inset:0; pointer-events:none; z-index:1; opacity:0; transition:opacity .4s; border-radius:inherit; }
+
+/* ── Phone ── */
+.phone { width:264px; height:540px; border:7px solid #1a1a1a; border-radius:38px; overflow:hidden; position:relative; box-shadow:0 30px 70px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.06) inset; flex-shrink:0; background:#1a1a1a; }
+.phone::before { content:''; position:absolute; top:0; left:50%; transform:translateX(-50%); width:72px; height:19px; background:#1a1a1a; border-radius:0 0 12px 12px; z-index:20; }
+.phone-screen { position:absolute; inset:0; overflow-y:auto; background:#F8F8F8; transition:transform .38s cubic-bezier(.4,0,.2,1),opacity .3s ease; }
+.phone-screen.hidden-right { transform:translateX(100%); opacity:0; pointer-events:none; }
+.phone-screen.hidden-left  { transform:translateX(-100%); opacity:0; pointer-events:none; }
+.phone-screen.visible       { transform:translateX(0); opacity:1; }
+
+/* ── Accordion annotations ── */
+.acc-item { background:white; border-radius:14px; margin-bottom:8px; overflow:hidden; border:2px solid transparent; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.04); transition:border-color .25s,box-shadow .25s; }
+.acc-item:hover { border-color:rgba(241,90,36,.3); }
+.acc-item.acc-open { border-color:var(--orange); box-shadow:0 4px 18px rgba(241,90,36,.1); }
+.acc-header { padding:12px 14px; display:flex; align-items:center; gap:10px; user-select:none; }
+.acc-header-screen { width:22px; height:22px; border-radius:50%; border:1.5px solid #E5E7EB; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:#9CA3AF; flex-shrink:0; transition:all .2s; }
+.acc-item.acc-open .acc-header-screen { background:var(--orange); border-color:var(--orange); color:white; }
+.acc-arrow { margin-left:auto; font-size:11px; color:#D1D5DB; transition:transform .25s; }
+.acc-item.acc-open .acc-arrow { transform:rotate(180deg); color:var(--orange); }
+.acc-body { max-height:0; overflow:hidden; transition:max-height .38s cubic-bezier(.4,0,.2,1); padding:0 14px; }
+.acc-item.acc-open .acc-body { max-height:500px; padding-bottom:12px; }
+.annotation { border-left:2.5px solid var(--orange); border-radius:0 8px 8px 0; padding:8px 11px; font-size:12px; line-height:1.55; background:rgba(241,90,36,.03); margin-bottom:5px; }
+.annotation:last-child { margin-bottom:0; }
+
+/* ── Screen nav pills ── */
+.snav { padding:5px 14px; border-radius:20px; border:1.5px solid #E5E7EB; font-size:11px; color:#6B7280; cursor:pointer; transition:all .2s; font-weight:500; }
+.snav.active { background:var(--orange); border-color:var(--orange); color:white; box-shadow:0 3px 10px rgba(241,90,36,.28); }
+.snav:hover:not(.active) { border-color:var(--orange); color:var(--orange); }
+
+/* ── Ripple ── */
+.ripple-btn { position:relative; overflow:hidden; }
+.ripple-btn::after { content:''; position:absolute; border-radius:50%; background:rgba(255,255,255,.4); width:10px; height:10px; top:50%; left:50%; transform:translate(-50%,-50%) scale(0); opacity:0; }
+.ripple-btn:active::after { animation:ripple .5s ease; }
+@keyframes ripple { to{transform:translate(-50%,-50%) scale(15);opacity:0} }
+
+/* ── 3D card ── */
+#card-3d-wrap { cursor:none; }
+#card-3d-scene { transform-style:preserve-3d; will-change:transform; }
+#card-3d { transform-style:preserve-3d; will-change:transform; transition:box-shadow .3s ease; }
+@keyframes floatCard { 0%,100%{transform:translateY(0px) rotateX(4deg) rotateY(-6deg);} 50%{transform:translateY(-14px) rotateX(2deg) rotateY(-4deg);} }
+.float-anim { animation:floatCard 5.5s ease-in-out infinite; }
+
+/* ── Magnetic button ── */
+.mag-btn { transition:transform .25s cubic-bezier(.34,1.56,.64,1); }
+
+/* ── Section label chip ── */
+.section-chip { display:inline-flex; align-items:center; gap:7px; background:rgba(241,90,36,.12); border:1px solid rgba(241,90,36,.25); border-radius:20px; padding:4px 12px; margin-bottom:20px; font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; font-weight:700; }
+.section-chip-dot { width:5px; height:5px; border-radius:50%; background:var(--orange); box-shadow:0 0 6px var(--orange); }
+</style>
+</head>
+<body>
+
+<!-- Continuous background canvas -->
+<div id="bg-canvas"></div>
+
+<!-- Scroll progress bar -->
+<div id="progress-bar"></div>
+
+<!-- ── HEADER ── -->
+<header id="site-header" class="on-dark">
+  <div class="header-logo">
+    <div class="z-mark">Z</div>
+    <span>ZKart Proposal</span>
+  </div>
+  <div class="header-section" id="header-section-name">Hero</div>
+</header>
+
+<!-- ── DOT NAV ── -->
+<div id="dot-nav">
+  <div class="dot active" data-target="sec-hero"     onclick="scrollTo_('sec-hero')"    title="Hero"></div>
+  <div class="dot"        data-target="sec-redesign" onclick="scrollTo_('sec-redesign')" title="Redesign"></div>
+  <div class="dot"        data-target="sec-journey"  onclick="scrollTo_('sec-journey')"  title="Journey"></div>
+  <div class="dot"        data-target="sec-audit"    onclick="scrollTo_('sec-audit')"    title="Audit"></div>
+  <div class="dot"        data-target="sec-compare"  onclick="scrollTo_('sec-compare')"  title="Before/After"></div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SECTION 1 · HERO (dark)
+══════════════════════════════════════════ -->
+<section class="scroll-section dot-grid dark-hero grain" id="sec-hero" data-title="Hero" data-dark="true"
+  style="min-height:100vh">
+  <div class="cursor-glow" id="card-hero-glow"></div>
+
+  <!-- ambient glows -->
+  <div style="position:absolute;width:600px;height:600px;border-radius:50%;background:radial-gradient(circle,rgba(107,27,46,.5) 0%,transparent 65%);top:-200px;right:-80px;pointer-events:none;z-index:0"></div>
+  <div style="position:absolute;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(13,148,136,.12) 0%,transparent 65%);bottom:-120px;left:80px;pointer-events:none;z-index:0"></div>
+
+  <div class="section-inner" style="position:relative;z-index:2;padding-top:100px;padding-bottom:60px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:48px;flex-wrap:wrap">
+
+      <!-- Left copy -->
+      <div style="color:white;flex:1;min-width:260px;max-width:420px">
+        <div class="section-chip sr sd1" style="color:rgba(255,255,255,.7)">
+          <div class="section-chip-dot"></div>Zolve Credit Card
+        </div>
+        <h1 style="font-size:clamp(32px,4vw,52px);font-weight:800;line-height:1.1;letter-spacing:-.03em;margin-bottom:18px" class="sr sd2">
+          Your credit card.<br>
+          <span style="color:var(--orange)">Built for day one.</span>
+        </h1>
+        <p style="color:rgba(255,255,255,.5);font-size:15px;line-height:1.75;margin-bottom:28px" class="sr sd3">
+          No SSN required. No credit history needed. Start building US credit from your very first ZKart purchase.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:13px" class="sr sd4">
+          <div style="display:flex;align-items:center;gap:10px;color:rgba(255,255,255,.72)">
+            <div style="width:18px;height:18px;border-radius:50%;background:rgba(13,148,136,.25);border:1px solid rgba(13,148,136,.5);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:10px;color:#34D399">✓</div>
+            No annual fee · No SSN needed
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;color:rgba(255,255,255,.72)">
+            <div style="width:18px;height:18px;border-radius:50%;background:rgba(13,148,136,.25);border:1px solid rgba(13,148,136,.5);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:10px;color:#34D399">✓</div>
+            Up to 5% cashback on ZKart purchases
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;color:rgba(255,255,255,.72)">
+            <div style="width:18px;height:18px;border-radius:50%;background:rgba(13,148,136,.25);border:1px solid rgba(13,148,136,.5);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:10px;color:#34D399">✓</div>
+            Builds real US credit from day one
+          </div>
+        </div>
+        <div style="margin-top:36px;font-size:12px;color:rgba(255,255,255,.28);letter-spacing:.05em" class="sr sd5">
+          Hazel Kang &nbsp;·&nbsp; June 2026 &nbsp;·&nbsp; ZKart Product Improvement Proposal
+        </div>
+      </div>
+
+      <!-- Right: 3D Card -->
+      <div id="card-3d-wrap" class="sr-right sd2" style="flex-shrink:0;padding:30px 20px;position:relative">
+        <div id="card-shadow-bg" style="position:absolute;width:320px;height:196px;border-radius:18px;background:rgba(107,27,46,.5);filter:blur(44px);top:50%;left:50%;transform:translate(-50%,-44%) scale(.85);transition:transform .1s ease;pointer-events:none;z-index:0"></div>
+        <div id="card-3d-scene" style="perspective:1200px">
+          <div id="card-3d" class="float-anim"
+            style="width:320px;height:196px;border-radius:18px;position:relative;z-index:1;
+                   background:linear-gradient(145deg,#2A0A14 0%,#5C1628 35%,#7A1F38 60%,#6B1B30 80%,#3E0E1C 100%);
+                   box-shadow:0 40px 80px rgba(0,0,0,.75),0 0 0 1.5px rgba(255,255,255,.12) inset,0 0 50px rgba(107,27,46,.4)">
+            <!-- Geometric mesh -->
+            <svg style="position:absolute;inset:0;width:100%;height:100%;border-radius:18px;opacity:.35;pointer-events:none" viewBox="0 0 320 196" preserveAspectRatio="xMidYMid slice">
+              <defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="rgba(255,255,255,.6)"/><stop offset="100%" stop-color="rgba(255,255,255,.1)"/></linearGradient></defs>
+              <polygon points="160,0 260,80 80,60"    fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="260,80 320,0 320,120"  fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="160,0 320,0 260,80"    fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="80,60 260,80 180,160"  fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="260,80 320,120 220,160" fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="260,80 220,160 320,196 320,120" fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="80,60 160,0 100,0 40,40"  fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="40,40 80,60 20,110"   fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="0,0 160,0 80,60 40,40" fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="0,0 40,40 0,80"        fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="80,60 180,160 20,110"  fill="none" stroke="url(#mg)" stroke-width=".6"/>
+              <polygon points="20,110 180,160 60,196 0,196 0,150" fill="none" stroke="url(#mg)" stroke-width=".6"/>
+            </svg>
+            <div style="position:absolute;inset:0;border-radius:18px;background:linear-gradient(118deg,transparent 30%,rgba(255,255,255,.05) 50%,transparent 65%);pointer-events:none"></div>
+            <div id="card-shine" style="position:absolute;inset:0;border-radius:18px;opacity:0;pointer-events:none;transition:opacity .2s;mix-blend-mode:screen"></div>
+            <!-- Chip -->
+            <div style="position:absolute;top:28px;left:26px;width:40px;height:30px;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.5)">
+              <div style="position:absolute;inset:0;background:linear-gradient(135deg,#C8960C,#FFD700,#DAA520,#B8860B)"></div>
+              <div style="position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent,transparent 7px,rgba(0,0,0,.08) 7px,rgba(0,0,0,.08) 8px)"></div>
+              <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 9px,rgba(0,0,0,.06) 9px,rgba(0,0,0,.06) 10px)"></div>
+            </div>
+            <!-- Mastercard -->
+            <div style="position:absolute;top:26px;left:86px;display:flex">
+              <div style="width:22px;height:22px;border-radius:50%;background:#EB001B;opacity:.9"></div>
+              <div style="width:22px;height:22px;border-radius:50%;background:#F79E1B;opacity:.9;margin-left:-8px"></div>
+            </div>
+            <!-- NFC -->
+            <div style="position:absolute;top:32px;right:26px;display:flex;gap:2.5px;align-items:center">
+              <div style="width:4px;height:14px;border-radius:2px;border-right:2px solid rgba(255,255,255,.35);border-top:2px solid rgba(255,255,255,.35);border-bottom:2px solid rgba(255,255,255,.35)"></div>
+              <div style="width:6px;height:18px;border-radius:2px;border-right:2px solid rgba(255,255,255,.25);border-top:2px solid rgba(255,255,255,.25);border-bottom:2px solid rgba(255,255,255,.25)"></div>
+              <div style="width:8px;height:22px;border-radius:2px;border-right:2px solid rgba(255,255,255,.15);border-top:2px solid rgba(255,255,255,.15);border-bottom:2px solid rgba(255,255,255,.15)"></div>
+            </div>
+            <div style="position:absolute;bottom:60px;left:26px;color:rgba(255,255,255,.85);font-size:13.5px;letter-spacing:3px;font-family:monospace;font-weight:500;text-shadow:0 1px 8px rgba(0,0,0,.5)">4522 •••• •••• 8821</div>
+            <div style="position:absolute;bottom:26px;left:26px">
+              <div style="font-size:8px;letter-spacing:2px;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:3px">Card Holder</div>
+              <div style="font-size:11px;color:rgba(255,255,255,.82);letter-spacing:1.5px;font-weight:600;text-transform:uppercase">Hazel Kang</div>
+            </div>
+            <div style="position:absolute;bottom:26px;left:170px">
+              <div style="font-size:8px;letter-spacing:2px;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:3px">Expires</div>
+              <div style="font-size:11px;color:rgba(255,255,255,.82);font-weight:600;font-family:monospace">09/28</div>
+            </div>
+            <div style="position:absolute;bottom:20px;right:20px;display:flex;align-items:baseline;gap:0;font-size:20px;font-weight:900;letter-spacing:-1px;font-style:italic">
+              <span style="color:#F15A24;text-shadow:0 0 12px rgba(241,90,36,.5)">Z</span><span style="color:rgba(255,255,255,.88)">olve</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scroll hint -->
+  <div class="scroll-hint" style="z-index:2">
+    <span style="font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.3);font-weight:600">Scroll</span>
+    <div class="scroll-hint-line"></div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     SECTION 2 · REDESIGN (light)
+══════════════════════════════════════════ -->
+<section class="scroll-section" id="sec-redesign" data-title="Redesign" style="padding:80px 0 60px">
+  <div class="section-inner">
+    <div class="sr" style="margin-bottom:40px">
+      <div class="section-chip" style="color:var(--orange)"><div class="section-chip-dot"></div>01 · Redesign</div>
+      <h2 style="font-size:clamp(26px,3vw,40px);font-weight:800;letter-spacing:-.025em;line-height:1.15">Redesigned ZKart flow</h2>
+      <p style="color:#6B7280;font-size:14px;margin-top:8px">Hover any annotation to preview that screen · click to expand details</p>
+    </div>
+
+    <div style="display:flex;flex-direction:row;gap:40px;align-items:flex-start;flex-wrap:wrap">
+      <!-- Phone -->
+      <div class="sr sd1" style="display:flex;flex-direction:column;align-items:center;gap:14px;flex-shrink:0">
+        <div class="phone">
+          <!-- Screen 0: Home -->
+          <div class="phone-screen visible" id="s0">
+            <div style="background:#1A1A2E;color:white;padding:26px 14px 11px;font-size:12px;font-weight:700">
+              <div style="display:flex;justify-content:space-between;align-items:center"><span>Hi, Hazel 👋</span><div style="font-size:16px">🔔 🛒</div></div>
+              <div style="display:flex;gap:5px;margin-top:9px;font-size:9.5px">
+                <span style="padding:3px 9px;border-radius:12px;background:#F15A24">ZKart</span>
+                <span style="padding:3px 9px;border-radius:12px;background:rgba(255,255,255,.14)">Credit Card</span>
+                <span style="padding:3px 9px;border-radius:12px;background:rgba(255,255,255,.14)">Account</span>
+              </div>
+            </div>
+            <div style="margin:10px;background:linear-gradient(135deg,#F15A24,#FF8C42);border-radius:12px;padding:14px;color:white">
+              <div style="font-size:9px;opacity:.8;margin-bottom:3px">LIMITED TIME · Ends in <strong>18:24:05</strong></div>
+              <div style="font-size:18px;font-weight:800;line-height:1.2">IPL Jersey for $1</div>
+              <button class="ripple-btn" style="margin-top:8px;background:white;color:#F15A24;border:none;border-radius:8px;padding:5px 12px;font-size:10px;font-weight:700;cursor:pointer">Shop Now →</button>
+            </div>
+            <div style="padding:0 10px;font-size:10px;font-weight:700;color:#1A1A2E;margin-bottom:6px">Categories</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:0 10px">
+              <div style="background:white;border-radius:9px;padding:7px;text-align:center;font-size:9.5px;box-shadow:0 1px 4px rgba(0,0,0,.07)">📱<div>Electronics</div></div>
+              <div style="background:white;border-radius:9px;padding:7px;text-align:center;font-size:9.5px;box-shadow:0 1px 4px rgba(0,0,0,.07)">🛒<div>Groceries</div></div>
+              <div style="background:white;border-radius:9px;padding:7px;text-align:center;font-size:9.5px;box-shadow:0 1px 4px rgba(0,0,0,.07)">💄<div>Beauty</div></div>
+              <div style="background:white;border-radius:9px;padding:7px;text-align:center;font-size:9.5px;box-shadow:0 1px 4px rgba(0,0,0,.07)">👟<div>Sports</div></div>
+              <div style="background:white;border-radius:9px;padding:7px;text-align:center;font-size:9.5px;box-shadow:0 1px 4px rgba(0,0,0,.07)">🎮<div>Gaming</div></div>
+              <div style="background:white;border-radius:9px;padding:7px;text-align:center;font-size:9.5px;box-shadow:0 1px 4px rgba(0,0,0,.07)">✈️<div>Travel</div></div>
+            </div>
+            <div style="margin:10px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:9px">
+              <div style="font-size:9px;color:#065F46;font-weight:600">Your Credit Journey</div>
+              <div style="background:#E5E7EB;border-radius:4px;height:5px;margin-top:5px;overflow:hidden"><div style="background:#10B981;width:38%;height:100%;border-radius:4px"></div></div>
+              <div style="font-size:8px;color:#6B7280;margin-top:3px">38 days building US credit history</div>
+            </div>
+            <div style="position:sticky;bottom:8px;float:right;margin-right:8px;background:#F15A24;color:white;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 3px 12px rgba(241,90,36,.4);cursor:pointer">💬</div>
+          </div>
+          <!-- Screen 1 -->
+          <div class="phone-screen hidden-right" id="s1">
+            <div style="background:white;padding:26px 12px 10px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #eee"><span style="cursor:pointer;font-size:15px" onclick="goScreen(0,1)">←</span><span style="font-size:11px;font-weight:600">Product</span></div>
+            <div style="background:#EEF2FF;height:110px;display:flex;align-items:center;justify-content:center;font-size:40px">☁️</div>
+            <div style="background:white;padding:11px">
+              <div style="font-size:12px;font-weight:700">Claude Pro Subscription</div>
+              <div style="display:flex;align-items:center;gap:7px;margin-top:3px"><span style="font-size:16px;font-weight:800;color:#F15A24">$1.00</span><span style="font-size:10px;color:#aaa;text-decoration:line-through">$20.00</span><span style="font-size:9px;background:#FEE2E2;color:#991B1B;padding:1px 5px;border-radius:4px;font-weight:600">95% OFF</span></div>
+              <div style="font-size:9px;color:#6B7280;margin-top:1px">You save $19.00 on this product</div>
+              <div style="margin-top:9px;padding-top:9px;border-top:1px solid #F3F4F6">
+                <div style="font-size:9.5px;font-weight:700;margin-bottom:4px">Reviews (147)</div>
+                <div style="display:flex;gap:4px;align-items:center;margin-bottom:6px"><span style="font-size:16px;font-weight:800">4.8</span><div><div style="color:#F59E0B;font-size:10px">★★★★★</div><div style="font-size:8px;color:#6B7280">147 verified reviews</div></div></div>
+                <div style="background:#F8F8F8;border-radius:8px;padding:7px"><div style="font-size:9.5px;font-weight:600">Priya S. · Cornell University</div><div style="font-size:8.5px;color:#6B7280;margin-top:2px">"Best deal on ZKart. Credit score up 12 points!"</div></div>
+              </div>
+              <div style="margin-top:7px;background:#EFF6FF;border-radius:8px;padding:6px;font-size:8.5px;color:#1D4ED8">👥 <strong>43 students at Cornell</strong> bought this in 30 days</div>
+              <button class="ripple-btn" onclick="goScreen(2,1)" style="width:100%;margin-top:9px;background:#F15A24;color:white;border:none;border-radius:10px;padding:9px;font-size:11px;font-weight:700;cursor:pointer">Add to Cart</button>
+            </div>
+          </div>
+          <!-- Screen 2 -->
+          <div class="phone-screen hidden-right" id="s2">
+            <div style="background:white;padding:26px 12px 10px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #eee"><span style="cursor:pointer;font-size:15px" onclick="goScreen(1,2)">←</span><span style="font-size:11px;font-weight:600">My Cart (1)</span></div>
+            <div style="background:white;margin:9px;border-radius:10px;padding:10px;box-shadow:0 1px 4px rgba(0,0,0,.07)">
+              <div style="display:flex;gap:9px;align-items:center"><div style="background:#EEF2FF;border-radius:8px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">☁️</div><div><div style="font-size:10px;font-weight:600">Claude Pro Subscription</div><div style="font-size:12px;color:#F15A24;font-weight:700;margin-top:1px">$1.00</div></div></div>
+              <div style="margin-top:7px;background:#F0FDF4;border-radius:6px;padding:4px 8px;font-size:8.5px;color:#065F46">✓ You save $19.00 on this item</div>
+            </div>
+            <div style="padding:0 9px;font-size:10px;font-weight:700;color:#1A1A2E;margin-bottom:5px">You might also like</div>
+            <div style="display:flex;gap:7px;padding:0 9px;overflow-x:auto"><div style="background:white;border-radius:9px;min-width:78px;padding:7px;box-shadow:0 1px 4px rgba(0,0,0,.07);text-align:center"><div style="font-size:18px">🤖</div><div style="font-size:8px;margin-top:1px;font-weight:600">ChatGPT+</div><div style="font-size:9px;color:#F15A24;font-weight:700">$1</div></div><div style="background:white;border-radius:9px;min-width:78px;padding:7px;box-shadow:0 1px 4px rgba(0,0,0,.07);text-align:center"><div style="font-size:18px">🧺</div><div style="font-size:8px;margin-top:1px;font-weight:600">Tide Pods</div><div style="font-size:9px;color:#F15A24;font-weight:700">$1</div></div></div>
+            <div style="margin:9px;background:white;border-radius:10px;padding:10px;box-shadow:0 1px 4px rgba(0,0,0,.07)">
+              <div style="display:flex;justify-content:space-between;font-size:9.5px;margin-bottom:3px"><span style="color:#6B7280">Subtotal</span><span>$1.00</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:9.5px;margin-bottom:7px"><span style="color:#6B7280">Shipping</span><span>$4.99</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;border-top:1px solid #F3F4F6;padding-top:6px"><span>Total</span><span>$5.99</span></div>
+              <button class="ripple-btn" onclick="goScreen(3,2)" style="width:100%;margin-top:9px;background:#F15A24;color:white;border:none;border-radius:10px;padding:9px;font-size:11px;font-weight:700;cursor:pointer">Checkout →</button>
+            </div>
+          </div>
+          <!-- Screen 3 -->
+          <div class="phone-screen hidden-right" id="s3">
+            <div style="background:white;padding:26px 12px 10px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #eee"><span style="cursor:pointer;font-size:15px" onclick="goScreen(2,3)">←</span><span style="font-size:11px;font-weight:600">Checkout</span></div>
+            <div style="padding:14px">
+              <div style="background:white;border-radius:14px;padding:16px;border:2px solid #F15A24;box-shadow:0 6px 24px rgba(241,90,36,.18)">
+                <div style="font-size:26px;text-align:center;margin-bottom:6px">🎉</div>
+                <div style="font-size:13px;font-weight:700;text-align:center;color:#1A1A2E">Almost there!</div>
+                <div style="font-size:9.5px;color:#6B7280;text-align:center;margin-top:4px;line-height:1.4">Get your free Zolve credit card to complete this purchase and start building US credit from day one.</div>
+                <div style="margin-top:10px;font-size:9px;color:#374151">
+                  <div style="display:flex;gap:5px;margin-bottom:3px"><span style="color:#10B981">✓</span>No annual fee, no SSN required</div>
+                  <div style="display:flex;gap:5px;margin-bottom:3px"><span style="color:#10B981">✓</span>Up to 5% cashback</div>
+                  <div style="display:flex;gap:5px"><span style="color:#10B981">✓</span>Your cart will be saved</div>
+                </div>
+                <button class="ripple-btn" onclick="goScreen(4,3)" style="width:100%;margin-top:12px;background:#F15A24;color:white;border:none;border-radius:10px;padding:10px;font-size:10.5px;font-weight:700;cursor:pointer">Apply for Zolve Card → Complete Purchase</button>
+                <div style="text-align:center;font-size:8.5px;color:#9CA3AF;margin-top:5px">Takes under 5 minutes</div>
+              </div>
+            </div>
+          </div>
+          <!-- Screen 4 -->
+          <div class="phone-screen hidden-right" id="s4">
+            <div style="padding:26px 20px 20px;text-align:center">
+              <div style="font-size:38px;margin-bottom:7px">🎊</div>
+              <div style="font-size:15px;font-weight:800">Order Confirmed!</div>
+              <div style="font-size:9.5px;color:#6B7280;margin-top:3px">Claude Pro subscription activated</div>
+              <div style="margin:12px 0;background:linear-gradient(135deg,#065F46,#10B981);border-radius:12px;padding:13px;color:white;text-align:left">
+                <div style="font-size:8.5px;opacity:.75;margin-bottom:3px;letter-spacing:.5px">CREDIT IMPACT</div>
+                <div style="font-size:12px;font-weight:700;line-height:1.3">This purchase contributes to your US credit profile</div>
+                <div style="background:rgba(255,255,255,.2);border-radius:4px;height:5px;margin-top:8px;overflow:hidden"><div style="background:white;width:42%;height:100%;border-radius:4px"></div></div>
+                <div style="font-size:8px;opacity:.75;margin-top:3px">42 days building history</div>
+              </div>
+              <div style="background:#EFF6FF;border-radius:10px;padding:9px;font-size:9px;color:#1D4ED8;text-align:left">👥 <strong>Refer a classmate</strong> — both of you get $5 off your next purchase</div>
+              <button class="ripple-btn" onclick="goScreen(0,4)" style="width:100%;margin-top:12px;background:#1A1A2E;color:white;border:none;border-radius:10px;padding:9px;font-size:11px;font-weight:700;cursor:pointer">Continue Shopping</button>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center" id="screen-nav">
+          <button onclick="goScreen(0)" class="snav active">Home</button>
+          <button onclick="goScreen(1)" class="snav">Product</button>
+          <button onclick="goScreen(2)" class="snav">Cart</button>
+          <button onclick="goScreen(3)" class="snav">Checkout</button>
+          <button onclick="goScreen(4)" class="snav">Post-buy</button>
+        </div>
+      </div>
+
+      <!-- Accordion annotations -->
+      <div style="flex:1;min-width:280px" class="sr sd2">
+        <div id="acc-0" class="acc-item acc-open" onmouseenter="goScreen(0)">
+          <div class="acc-header"><div class="acc-header-screen">1</div><span style="font-size:14px">🏠</span><span style="font-weight:600;font-size:13.5px;color:#111827">Home</span><span class="acc-arrow">▾</span></div>
+          <div class="acc-body">
+            <div class="annotation"><strong>ZKart in primary nav</strong> — no longer buried in a dashboard tab.</div>
+            <div class="annotation"><strong>Hero banner with countdown</strong> — creates urgency. No promotional area in the current app.</div>
+            <div class="annotation"><strong>Clean 6-category grid</strong> — governed taxonomy. Sports merges Sneakers and Jerseys.</div>
+            <div class="annotation"><strong>Credit Journey bar</strong> — every ZKart visit reinforces why Zolve exists.</div>
+            <div class="annotation"><strong>Persistent chat bubble</strong> — visible on every screen, not just My Orders.</div>
+          </div>
+        </div>
+        <div id="acc-1" class="acc-item" onmouseenter="goScreen(1)">
+          <div class="acc-header"><div class="acc-header-screen">2</div><span style="font-size:14px">📦</span><span style="font-weight:600;font-size:13.5px;color:#111827">Product</span><span class="acc-arrow">▾</span></div>
+          <div class="acc-body">
+            <div class="annotation"><strong>Honest savings display</strong> — "You save $19.00." Shipping shown separately.</div>
+            <div class="annotation"><strong>Real reviews with count</strong> — "147 verified reviews" with actual content.</div>
+            <div class="annotation"><strong>School-based social proof</strong> — "43 students at Cornell bought this."</div>
+          </div>
+        </div>
+        <div id="acc-2" class="acc-item" onmouseenter="goScreen(2)">
+          <div class="acc-header"><div class="acc-header-screen">3</div><span style="font-size:14px">🛒</span><span style="font-weight:600;font-size:13.5px;color:#111827">Cart</span><span class="acc-arrow">▾</span></div>
+          <div class="acc-body">
+            <div class="annotation"><strong>Bundle recommendations</strong> — empty space becomes "You might also like."</div>
+            <div class="annotation"><strong>Transparent savings</strong> — item discount and shipping separate. No misleading totals.</div>
+            <div class="annotation"><strong>Checkout button works</strong> — inline card application for new users.</div>
+          </div>
+        </div>
+        <div id="acc-3" class="acc-item" onmouseenter="goScreen(3)">
+          <div class="acc-header"><div class="acc-header-screen">4</div><span style="font-size:14px">💳</span><span style="font-weight:600;font-size:13.5px;color:#111827">Checkout</span><span class="acc-arrow">▾</span></div>
+          <div class="acc-body">
+            <div class="annotation"><strong>No silent failure</strong> — instead of a dead button, a clear inline modal appears.</div>
+            <div class="annotation"><strong>Cart preserved</strong> — user applies for the card and returns to complete purchase.</div>
+            <div class="annotation"><strong>Right message, right moment</strong> — "no SSN needed" lands when the user is motivated.</div>
+          </div>
+        </div>
+        <div id="acc-4" class="acc-item" onmouseenter="goScreen(4)">
+          <div class="acc-header"><div class="acc-header-screen">5</div><span style="font-size:14px">🎊</span><span style="font-weight:600;font-size:13.5px;color:#111827">Post-Purchase</span><span class="acc-arrow">▾</span></div>
+          <div class="acc-body">
+            <div class="annotation"><strong>Credit impact shown immediately</strong> — "This purchase contributes to your US credit profile."</div>
+            <div class="annotation"><strong>Progress bar</strong> — gamifies credit-building and gives a reason to return.</div>
+            <div class="annotation"><strong>Referral with specific benefit</strong> — "$5 off for you and a classmate."</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     SECTION 3 · JOURNEY (dark)
+══════════════════════════════════════════ -->
+<section class="scroll-section dot-grid dark-hero grain" id="sec-journey" data-title="Journey" data-dark="true"
+  style="padding:80px 0 60px">
+  <div class="cursor-glow" id="journey-hero-glow"></div>
+  <div style="position:absolute;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(239,68,68,.18) 0%,transparent 65%);top:-100px;right:80px;pointer-events:none;z-index:0"></div>
+  <div style="position:absolute;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(16,185,129,.12) 0%,transparent 65%);bottom:-80px;left:60px;pointer-events:none;z-index:0"></div>
+
+  <div class="section-inner" style="position:relative;z-index:2">
+    <div class="sr" style="margin-bottom:32px">
+      <div class="section-chip" style="color:rgba(255,255,255,.65)"><div class="section-chip-dot"></div>02 · User Journey</div>
+      <h2 style="font-size:clamp(26px,3vw,40px);font-weight:800;letter-spacing:-.025em;color:white;line-height:1.15">Where users drop off</h2>
+      <p style="color:rgba(255,255,255,.35);font-size:14px;margin-top:8px">Click any point on the curve or any step card to inspect</p>
+    </div>
+
+    <!-- Emotion curve hero -->
+    <div class="sr sd1" style="position:relative;height:140px;margin-bottom:28px">
+      <svg id="emotion-svg" width="100%" height="100%" viewBox="0 0 900 140" preserveAspectRatio="none" style="overflow:visible">
+        <defs>
+          <linearGradient id="curveGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%"   stop-color="#10B981"/>
+            <stop offset="22%"  stop-color="#F59E0B"/>
+            <stop offset="42%"  stop-color="#EF4444"/>
+            <stop offset="100%" stop-color="#EF4444"/>
+          </linearGradient>
+          <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%"   stop-color="rgba(239,68,68,.32)"/>
+            <stop offset="100%" stop-color="rgba(239,68,68,.0)"/>
+          </linearGradient>
+        </defs>
+        <path id="emotion-fill"
+          d="M0,22 C50,22 80,26 130,44 C180,62 195,86 240,104 C285,120 305,108 345,102 C385,96 415,82 455,90 C495,98 515,106 555,111 C595,116 625,110 665,106 C705,102 725,126 770,130 C815,134 850,130 900,130 L900,140 L0,140 Z"
+          fill="url(#areaFill)"/>
+        <path id="emotion-path"
+          d="M0,22 C50,22 80,26 130,44 C180,62 195,86 240,104 C285,120 305,108 345,102 C385,96 415,82 455,90 C495,98 515,106 555,111 C595,116 625,110 665,106 C705,102 725,126 770,130 C815,134 850,130 900,130"
+          fill="none" stroke="url(#curveGrad)" stroke-width="2.5" stroke-linecap="round"/>
+        <circle class="emot-dot" data-step="0" cx="0"   cy="22"  r="5" fill="#10B981" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <circle class="emot-dot" data-step="1" cx="90"  cy="33"  r="5" fill="#F59E0B" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <circle class="emot-dot" data-step="2" cx="240" cy="104" r="6" fill="#EF4444" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <circle class="emot-dot" data-step="3" cx="320" cy="102" r="5" fill="#F59E0B" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <circle class="emot-dot" data-step="4" cx="415" cy="82"  r="5" fill="#10B981" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <circle class="emot-dot" data-step="5" cx="505" cy="106" r="5" fill="#F59E0B" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <circle class="emot-dot" data-step="6" cx="595" cy="112" r="5" fill="#F59E0B" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <circle class="emot-dot" data-step="7" cx="682" cy="106" r="5" fill="#F59E0B" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <circle class="emot-dot" data-step="8" cx="765" cy="128" r="5" fill="#10B981" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <circle class="emot-dot" data-step="9" cx="900" cy="130" r="6" fill="#EF4444" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+        <line id="emot-marker" x1="0" y1="0" x2="0" y2="140" stroke="rgba(255,255,255,.35)" stroke-width="1.5" stroke-dasharray="4 3" opacity="0"/>
+      </svg>
+      <div style="position:absolute;top:0;right:0;font-size:9px;color:rgba(255,255,255,.25);font-weight:600">Confident</div>
+      <div style="position:absolute;bottom:0;right:0;font-size:9px;color:rgba(255,255,255,.25);font-weight:600">Struggling</div>
+      <!-- Legend -->
+      <div style="position:absolute;bottom:0;left:0;display:flex;gap:16px">
+        <div style="display:flex;align-items:center;gap:5px;color:rgba(255,255,255,.4);font-size:10px"><div style="width:7px;height:7px;border-radius:50%;background:#10B981"></div>Smooth</div>
+        <div style="display:flex;align-items:center;gap:5px;color:rgba(255,255,255,.4);font-size:10px"><div style="width:7px;height:7px;border-radius:50%;background:#F59E0B"></div>Friction</div>
+        <div style="display:flex;align-items:center;gap:5px;color:rgba(255,255,255,.4);font-size:10px"><div style="width:7px;height:7px;border-radius:50%;background:#EF4444"></div>Broken</div>
+      </div>
+    </div>
+
+    <!-- Step cards -->
+    <div class="sr sd2" style="overflow-x:auto;padding-bottom:8px;margin-bottom:20px;-webkit-overflow-scrolling:touch">
+      <div style="display:flex;gap:10px;min-width:max-content" id="journey-cards"></div>
+    </div>
+
+    <!-- Detail panel -->
+    <div id="journey-detail" class="detail-panel" style="background:rgba(255,255,255,.05);border-radius:16px;border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(8px)">
+      <div style="padding:20px 24px">
+        <div style="display:flex;align-items:start;justify-content:space-between;gap:16px">
+          <div style="flex:1">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+              <span id="det-badge" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px"></span>
+              <span id="det-title" style="font-weight:700;font-size:17px;color:white"></span>
+            </div>
+            <p id="det-desc" style="color:rgba(255,255,255,.55);font-size:13px;line-height:1.65"></p>
+          </div>
+          <button onclick="closeDetail()" style="color:rgba(255,255,255,.3);font-size:18px;background:none;border:none;cursor:pointer;padding:0;line-height:1;flex-shrink:0">✕</button>
+        </div>
+        <div id="det-extras" class="hidden" style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div style="border-radius:12px;padding:14px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.2)">
+            <p style="font-size:10px;font-weight:700;color:#F87171;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Root Cause</p>
+            <p id="det-cause" style="font-size:12.5px;color:rgba(255,255,255,.65)"></p>
+          </div>
+          <div style="border-radius:12px;padding:14px;background:rgba(13,148,136,.12);border:1px solid rgba(13,148,136,.2)">
+            <p style="font-size:10px;font-weight:700;color:#34D399;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Proposed Fix</p>
+            <p id="det-fix" style="font-size:12.5px;color:rgba(255,255,255,.65)"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     SECTION 4 · AUDIT (light)
+══════════════════════════════════════════ -->
+<section class="scroll-section" id="sec-audit" data-title="Audit" style="padding:80px 0 60px">
+  <div class="section-inner">
+    <div class="sr" style="margin-bottom:40px">
+      <div class="section-chip" style="color:var(--orange)"><div class="section-chip-dot"></div>03 · Product Audit</div>
+      <h2 style="font-size:clamp(26px,3vw,40px);font-weight:800;letter-spacing:-.025em;line-height:1.15">11 issues · 3 levels of severity</h2>
+      <p style="color:#6B7280;font-size:14px;margin-top:8px">Hover bubbles to inspect · Priority matrix plots impact vs. urgency</p>
+    </div>
+
+    <!-- Hero stats -->
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:32px">
+      <div class="stat-hero sr sd1"><div class="stat-hero-glow" style="background:radial-gradient(circle,rgba(239,68,68,.15),transparent 70%)"></div><div class="stat-hero-num text-red-500"><span class="count-num" data-target="2">0</span></div><div class="stat-hero-label">P0 Critical</div><div class="stat-hero-bar" style="background:#EF4444"></div></div>
+      <div class="stat-hero sr sd2"><div class="stat-hero-glow" style="background:radial-gradient(circle,rgba(245,158,11,.15),transparent 70%)"></div><div class="stat-hero-num text-amber-500"><span class="count-num" data-target="5">0</span></div><div class="stat-hero-label">P1 High</div><div class="stat-hero-bar" style="background:#F59E0B"></div></div>
+      <div class="stat-hero sr sd3"><div class="stat-hero-glow" style="background:radial-gradient(circle,rgba(59,130,246,.12),transparent 70%)"></div><div class="stat-hero-num text-blue-500"><span class="count-num" data-target="4">0</span></div><div class="stat-hero-label">P2 Medium</div><div class="stat-hero-bar" style="background:#3B82F6"></div></div>
+      <div class="stat-hero sr sd4"><div class="stat-hero-glow" style="background:radial-gradient(circle,rgba(241,90,36,.15),transparent 70%)"></div><div class="stat-hero-num" style="color:var(--orange)"><span class="count-num" data-target="1">0</span></div><div class="stat-hero-label">System-level</div><div class="stat-hero-bar" style="background:var(--orange)"></div></div>
+    </div>
+
+    <!-- Priority Matrix -->
+    <div class="card sr sd1" style="padding:24px;margin-bottom:24px">
+      <div style="display:flex;align-items:start;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
+        <div><h3 style="font-weight:700;font-size:14px">Priority Matrix</h3><p style="color:#9CA3AF;font-size:12px;margin-top:2px">Impact × Urgency · hover to inspect</p></div>
+        <div style="display:flex;gap:12px;font-size:11px">
+          <div style="display:flex;align-items:center;gap:5px"><div style="width:9px;height:9px;border-radius:50%;background:#EF4444"></div>P0</div>
+          <div style="display:flex;align-items:center;gap:5px"><div style="width:9px;height:9px;border-radius:50%;background:#F59E0B"></div>P1</div>
+          <div style="display:flex;align-items:center;gap:5px"><div style="width:9px;height:9px;border-radius:50%;background:#3B82F6"></div>P2</div>
+          <div style="display:flex;align-items:center;gap:5px"><div style="width:9px;height:9px;border-radius:50%;background:var(--orange)"></div>SYS</div>
+        </div>
+      </div>
+      <div style="position:relative;height:340px">
+        <div style="position:absolute;left:28px;top:0;right:0;bottom:28px;border-radius:12px;overflow:hidden;border:1.5px solid #F3F4F6">
+          <div style="position:absolute;left:0;top:0;width:50%;height:50%;background:rgba(245,158,11,.06);border-right:1px dashed #E5E7EB;border-bottom:1px dashed #E5E7EB"></div>
+          <div style="position:absolute;right:0;top:0;width:50%;height:50%;background:rgba(239,68,68,.07)"></div>
+          <div style="position:absolute;left:0;bottom:0;width:50%;height:50%;background:rgba(59,130,246,.05);border-right:1px dashed #E5E7EB"></div>
+          <div style="position:absolute;right:0;bottom:0;width:50%;height:50%;background:rgba(16,185,129,.05)"></div>
+          <div style="position:absolute;top:8px;left:8px;font-size:9px;font-weight:700;color:rgba(245,158,11,.6);text-transform:uppercase;letter-spacing:.05em">Plan</div>
+          <div style="position:absolute;top:8px;right:8px;font-size:9px;font-weight:700;color:rgba(239,68,68,.7);text-transform:uppercase;letter-spacing:.05em">Fix Now ↑</div>
+          <div style="position:absolute;bottom:8px;left:8px;font-size:9px;font-weight:700;color:rgba(59,130,246,.5);text-transform:uppercase;letter-spacing:.05em">Deprioritize</div>
+          <div style="position:absolute;bottom:8px;right:8px;font-size:9px;font-weight:700;color:rgba(16,185,129,.5);text-transform:uppercase;letter-spacing:.05em">Quick Win</div>
+          <div id="matrix-bubbles" style="position:absolute;inset:0"></div>
+        </div>
+        <div style="position:absolute;left:0;top:0;bottom:28px;width:26px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:4px 0">
+          <div style="font-size:8px;color:#D1D5DB;writing-mode:vertical-lr;transform:rotate(180deg)">High</div>
+          <div style="font-size:8px;color:#D1D5DB;writing-mode:vertical-lr;transform:rotate(180deg)">Low Urgency</div>
+        </div>
+        <div style="position:absolute;left:28px;bottom:0;right:0;height:26px;display:flex;justify-content:space-between;align-items:center;padding:0 4px">
+          <div style="font-size:8px;color:#D1D5DB">Low Impact</div>
+          <div style="font-size:8px;color:#D1D5DB">High Impact →</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Roadmap -->
+    <div class="card sr sd2" style="padding:20px">
+      <h3 style="font-weight:700;font-size:14px;margin-bottom:16px">30-Day Roadmap</h3>
+      <div style="display:flex;gap:14px">
+        <div class="swim-lane" style="background:#FEF2F2;border:1.5px solid #FEE2E2"><div style="font-size:10px;font-weight:700;color:#EF4444;text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">🔴 Now · P0</div><div id="swim-now"></div></div>
+        <div class="swim-lane" style="background:#FFFBEB;border:1.5px solid #FEF3C7"><div style="font-size:10px;font-weight:700;color:#D97706;text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">🟡 Soon · P1</div><div id="swim-soon"></div></div>
+        <div class="swim-lane" style="background:#EFF6FF;border:1.5px solid #DBEAFE"><div style="font-size:10px;font-weight:700;color:#3B82F6;text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">🔵 Later · P2</div><div id="swim-later"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     SECTION 5 · BEFORE / AFTER (light)
+══════════════════════════════════════════ -->
+<section class="scroll-section" id="sec-compare" data-title="Before/After" style="padding:80px 0 80px">
+  <div class="section-inner">
+    <div class="sr" style="margin-bottom:40px">
+      <div class="section-chip" style="color:var(--orange)"><div class="section-chip-dot"></div>04 · Before / After</div>
+      <h2 style="font-size:clamp(26px,3vw,40px);font-weight:800;letter-spacing:-.025em;line-height:1.15">Drag to compare</h2>
+      <p style="color:#6B7280;font-size:14px;margin-top:8px">Pull the handle left or right to see current vs. proposed state</p>
+    </div>
+    <div id="ba-container"></div>
+  </div>
+</section>
+
+<script>
+// ── Journey data ──
+const steps = [
+  {l:'Discover',    icon:'🔍', lv:0, desc:'Hears about Zolve through a friend or sees it on social media.',                                                           cause:null, fix:null},
+  {l:'Visit Site',  icon:'🌐', lv:1, desc:"'New to Zolve?' looks like a link — it isn't. Two separate pages for login and signup with no account detection.",          cause:"No unified entry point. Static text where users expect a clickable link.", fix:"Single email-first page: detect returning vs. new user automatically."},
+  {l:'Verify',      icon:'📱', lv:2, desc:"OTP sent with a 30-second window. For international numbers it often never arrives. Back button stops working after failure.", cause:"OTP timeout built for domestic SMS. No fallback shown.", fix:"Extend timeout, add email OTP as fallback, state international numbers are supported."},
+  {l:'Profile',     icon:'📋', lv:1, desc:"Asked for field of study and referral code. No explanation of why this data is needed.",                                     cause:"Data collection without stated purpose triggers privacy concern.", fix:"One-line explanation per field. Referral code shows: 'Both of you get $X off.'"},
+  {l:'Dashboard',   icon:'🏠', lv:0, desc:'Reaches Zolve dashboard. Clean and functional.',                                                                             cause:null, fix:null},
+  {l:'Find ZKart',  icon:'🛒', lv:1, desc:"ZKart is a tab inside the dashboard. No top-level entry. Shop Now is dominated by the referral banner.",                    cause:"ZKart was designed as a credit card feature, not a standalone product.", fix:"Promote ZKart to primary navigation. First-class destination, not an add-on."},
+  {l:'Browse',      icon:'🔎', lv:1, desc:"No filters, no suggestions. 'Home' category is empty. Gaming sits at the same level as Electronics.",                        cause:"No category governance. No product taxonomy enforced.", fix:"Two-tier taxonomy. Lock top-level categories. Enforce category assignment on upload."},
+  {l:'Product',     icon:'📦', lv:1, desc:"4.8 stars shown but zero reviews visible. Cart shows 'You're saving $33.01' — $30 of that is shipping.",                     cause:"Trust signals exist visually without supporting data. Savings calculation includes shipping.", fix:"Show verified review count. Savings = product discount only. Shipping shown separately."},
+  {l:'Add to Cart', icon:'🛍️', lv:0, desc:'Adds item to cart. Smooth.',                                                                                                cause:null, fix:null},
+  {l:'Checkout',    icon:'💳', lv:2, desc:"Clicks Checkout. Page is completely silent — no modal, no redirect, no error. Credit card requirement was never mentioned.", cause:"ZKart and credit card application are separate systems with no handshake. Silent failure.", fix:"Inline modal at checkout: apply for card without leaving cart. Cart preserved."}
+];
+const COLORS = {0:'#10B981', 1:'#F59E0B', 2:'#EF4444'};
+const LABELS  = {0:'Smooth', 1:'Friction', 2:'Broken'};
+const BGLABEL = {0:'bg-emerald-100 text-emerald-800', 1:'bg-amber-100 text-amber-800', 2:'bg-red-100 text-red-800'};
+const DKBGL   = {0:'rgba(16,185,129,.2)|#34D399', 1:'rgba(245,158,11,.2)|#FCD34D', 2:'rgba(239,68,68,.2)|#F87171'};
+
+function renderJourney() {
+  const container = document.getElementById('journey-cards');
+  steps.forEach((s, i) => {
+    const card = document.createElement('div');
+    card.className = 'jstep-card';
+    card.id = 'jcard-' + i;
+    card.onclick = () => selectStep(i);
+    const c = COLORS[s.lv];
+    card.style.boxShadow = `0 1px 4px rgba(0,0,0,.06),0 -3px 0 ${c} inset`;
+    card.innerHTML = `<div class="jstep-num">${i+1}</div><div class="jstep-icon">${s.icon}</div><div class="jstep-label">${s.l}</div><div style="width:8px;height:8px;border-radius:50%;background:${c};box-shadow:0 0 0 3px ${c}28"></div>`;
+    card.style.opacity = '0';
+    card.style.transform = 'translateY(14px) scale(.95)';
+    container.appendChild(card);
+    setTimeout(() => {
+      card.style.transition = 'opacity .4s,transform .4s cubic-bezier(.34,1.56,.64,1)';
+      card.style.opacity = '1';
+      card.style.transform = 'translateY(0) scale(1)';
+    }, 80 + i * 55);
+  });
+  document.querySelectorAll('.emot-dot').forEach(dot => {
+    dot.addEventListener('click', () => selectStep(parseInt(dot.dataset.step)));
+    dot.addEventListener('mouseenter', () => dot.setAttribute('r', '8'));
+    dot.addEventListener('mouseleave', () => dot.setAttribute('r', dot.dataset.step == 2 || dot.dataset.step == 9 ? '6' : '5'));
+  });
+}
+
+let activeStep = -1;
+function selectStep(i) {
+  if (activeStep === i) { closeDetail(); return; }
+  document.querySelectorAll('.jstep-card').forEach((c,ci) => c.classList.toggle('js-active', ci===i));
+  const mxs = [0,90,240,320,415,505,595,682,765,900];
+  const mk = document.getElementById('emot-marker');
+  if (mk) { mk.setAttribute('x1',mxs[i]); mk.setAttribute('x2',mxs[i]); mk.style.opacity='1'; }
+  activeStep = i;
+  const panel = document.getElementById('journey-detail');
+  panel.classList.remove('open');
+  setTimeout(() => {
+    const s = steps[i];
+    const [bg,fg] = DKBGL[s.lv].split('|');
+    document.getElementById('det-badge').style.cssText = `background:${bg};color:${fg};font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px`;
+    document.getElementById('det-badge').textContent = LABELS[s.lv];
+    document.getElementById('det-title').textContent = s.l;
+    document.getElementById('det-desc').textContent = s.desc;
+    const ex = document.getElementById('det-extras');
+    if (s.cause) {
+      ex.classList.remove('hidden'); ex.style.display='grid';
+      document.getElementById('det-cause').textContent = s.cause;
+      document.getElementById('det-fix').textContent = s.fix;
+    } else { ex.classList.add('hidden'); ex.style.display='none'; }
+    panel.classList.add('open');
+  }, 50);
+}
+function closeDetail() {
+  activeStep = -1;
+  document.getElementById('journey-detail').classList.remove('open');
+  document.querySelectorAll('.jstep-card').forEach(c => c.classList.remove('js-active'));
+  const mk = document.getElementById('emot-marker');
+  if (mk) mk.style.opacity = '0';
+}
+
+// ── Matrix data ──
+const matrixIssues = [
+  {t:"Checkout fails silently",    p:'P0',  x:82, y:12, color:'#EF4444', size:50},
+  {t:"OTP timeout (intl)",         p:'P0',  x:73, y:22, color:'#EF4444', size:44},
+  {t:"ZKart–credit disconnected",  p:'SYS', x:88, y:32, color:'#F15A24', size:44},
+  {t:"ZKart buried in nav",        p:'P1',  x:76, y:46, color:'#F59E0B', size:38},
+  {t:"Login / signup split",       p:'P1',  x:54, y:50, color:'#F59E0B', size:38},
+  {t:"Trust signals hollow",       p:'P1',  x:62, y:56, color:'#F59E0B', size:38},
+  {t:"Category governance",        p:'P1',  x:50, y:62, color:'#F59E0B', size:36},
+  {t:"No urgency mechanism",       p:'P1',  x:42, y:65, color:'#F59E0B', size:36},
+  {t:"No post-purchase loop",      p:'P2',  x:38, y:74, color:'#3B82F6', size:32},
+  {t:"Chat inaccessible in-flow",  p:'P2',  x:24, y:60, color:'#3B82F6', size:32},
+  {t:"Unexplained data fields",    p:'P2',  x:20, y:42, color:'#3B82F6', size:32},
+];
+function renderMatrix() {
+  const container = document.getElementById('matrix-bubbles');
+  if (!container) return;
+  matrixIssues.forEach((issue, i) => {
+    const b = document.createElement('div');
+    b.className = 'issue-bubble';
+    b.style.cssText = `left:${issue.x}%;top:${issue.y}%;width:${issue.size}px;height:${issue.size}px;margin-left:-${issue.size/2}px;margin-top:-${issue.size/2}px;background:${issue.color};box-shadow:0 0 0 5px ${issue.color}28,0 4px 12px ${issue.color}50;`;
+    b.innerHTML = `<span style="font-size:${issue.size>40?9.5:8.5}px;text-align:center;padding:0 3px;line-height:1.1">${issue.p}</span><div class="ib-tip">${issue.t}</div>`;
+    container.appendChild(b);
+    setTimeout(() => { b.style.transition='transform .45s cubic-bezier(.34,1.56,.64,1)'; b.classList.add('grown'); }, 150 + i * 65);
+  });
+}
+
+// ── Swimlane data ──
+const swimData = {
+  now:   [{icon:'💳',t:'Inline card application at checkout'},{icon:'📱',t:'OTP fallback for international numbers'},{icon:'🔗',t:'Connect ZKart ↔ credit card systems'}],
+  soon:  [{icon:'🚪',t:'Unified login / signup entry point'},{icon:'⏰',t:'Add expiry dates to deals'},{icon:'📂',t:'Rebuild category taxonomy'},{icon:'📈',t:'Post-purchase credit impact line'},{icon:'🏠',t:'Promote ZKart to primary nav'}],
+  later: [{icon:'🎓',t:'School-based social proof'},{icon:'🎁',t:'Referral code with clear benefit'},{icon:'💬',t:'Persistent support chat'},{icon:'🖼️',t:'Hero banner on ZKart home'}]
+};
+function renderSwim() {
+  Object.entries(swimData).forEach(([lane, items]) => {
+    const el = document.getElementById('swim-'+lane);
+    if (!el) return;
+    items.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'swim-card';
+      div.innerHTML = `<span style="font-size:14px;flex-shrink:0">${item.icon}</span><span>${item.t}</span>`;
+      el.appendChild(div);
+    });
+  });
+}
+function animateSwim() {
+  document.querySelectorAll('.swim-card').forEach((c,i) => setTimeout(() => c.classList.add('sc-vis'), 80+i*40));
+}
+
+// ── Count-up ──
+function countUp(el, target, delay) {
+  let current=0;
+  setTimeout(() => {
+    const timer = setInterval(() => {
+      current = Math.min(current + Math.ceil(target/55), target);
+      el.textContent = current;
+      if (current >= target) clearInterval(timer);
+    }, 16);
+  }, delay);
+}
+
+// ── Before/After data ──
+const baItems = [
+  {title:'Login / Signup Entry', before:["Two separate pages — no account detection","'New to Zolve?' is unclickable plain text","Users must guess which page applies to them"], after:["Single email-first page detects returning vs. new user","Routes to login or registration automatically","Removes confusion at the very first touchpoint"]},
+  {title:'OTP for International Numbers', before:["30-second window — too short for international SMS","No fallback option shown","Back button stops after OTP failure"], after:["Extended timeout (90s+) for international numbers","Email OTP as automatic fallback","Explicit: 'International numbers supported'"]},
+  {title:'Category Structure', before:["'Home' category has zero products","Gaming, Sneakers, Jerseys at same level as Electronics","No taxonomy governance — catalog grows incoherently"], after:["Two-tier taxonomy: top-level categories locked","Sports merges Sneakers + Jerseys; Gaming under Electronics","Products discoverable from multiple paths"]},
+  {title:'Checkout Blocker', before:["Checkout button is completely silent for non-cardholders","No modal, no redirect, no error","Credit card requirement never surfaced until this moment"], after:["Inline modal: 'Get your Zolve card to complete this purchase'","Cart preserved through the card application flow","Purchase intent captured at its peak"]},
+  {title:'Post-Purchase Experience', before:["Purchase confirmed — and that's it","No credit acknowledgment, no recommendations","No reason to return to ZKart"], after:["'This purchase contributes to your US credit profile'","Progress bar showing credit-building milestone","Referral prompt: '$5 off for you and a classmate'"]}
+];
+
+function renderBA() {
+  const container = document.getElementById('ba-container');
+  baItems.forEach((item, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'ba-wrap sr';
+    wrap.style.transitionDelay = `${i*0.07}s`;
+    const afterRows  = item.after.map(t=>`<div class="ba-row"><span style="color:#059669;flex-shrink:0;margin-top:1px;font-size:11px">✓</span><span>${t}</span></div>`).join('');
+    const beforeRows = item.before.map(t=>`<div class="ba-row"><span style="color:#DC2626;flex-shrink:0;margin-top:1px;font-size:11px">✕</span><span>${t}</span></div>`).join('');
+    wrap.innerHTML = `
+      <div class="ba-glow" id="bag-${i}"></div>
+      <div class="ba-title">${item.title}</div>
+      <div class="ba-slider-body" id="bas-${i}">
+        <div class="ba-col ba-col-after" id="baa-${i}">
+          <div class="ba-col-label ba-label-after">✓ Proposed</div>${afterRows}
+        </div>
+        <div class="ba-split" id="bad-${i}">
+          <div class="ba-handle" id="bah-${i}">↔</div>
+        </div>
+        <div class="ba-col ba-col-before" id="bab-${i}">
+          <div class="ba-col-label ba-label-before">❌ Current State</div>${beforeRows}
+        </div>
+      </div>`;
+    container.appendChild(wrap);
+  });
+  initSliders();
+  // Cursor glow on each wrap
+  document.querySelectorAll('.ba-wrap').forEach((wrap, i) => {
+    const glow = document.getElementById('bag-'+i);
+    if (!glow) return;
+    wrap.addEventListener('mousemove', e => {
+      const r = wrap.getBoundingClientRect();
+      glow.style.background = `radial-gradient(360px circle at ${e.clientX-r.left}px ${e.clientY-r.top}px, rgba(241,90,36,.07) 0%, transparent 65%)`;
+      glow.style.opacity = '1';
+    });
+    wrap.addEventListener('mouseleave', () => { glow.style.opacity = '0'; });
+  });
+}
+
+function initSliders() {
+  let dragging = null;
+  document.querySelectorAll('.ba-slider-body').forEach((slider, i) => {
+    function moveTo(clientX) {
+      const rect = slider.getBoundingClientRect();
+      const pct = Math.max(8, Math.min(92, (clientX-rect.left)/rect.width*100));
+      document.getElementById('baa-'+i).style.width = pct+'%';
+    }
+    slider.addEventListener('mousedown', e => { dragging=i; moveTo(e.clientX); e.preventDefault(); });
+    slider.addEventListener('touchstart', e => { dragging=i; moveTo(e.touches[0].clientX); }, {passive:true});
+  });
+  window.addEventListener('mousemove', e => {
+    if (dragging===null) return;
+    const r = document.getElementById('bas-'+dragging).getBoundingClientRect();
+    document.getElementById('baa-'+dragging).style.width = Math.max(8,Math.min(92,(e.clientX-r.left)/r.width*100))+'%';
+  });
+  window.addEventListener('touchmove', e => {
+    if (dragging===null) return;
+    const r = document.getElementById('bas-'+dragging).getBoundingClientRect();
+    document.getElementById('baa-'+dragging).style.width = Math.max(8,Math.min(92,(e.touches[0].clientX-r.left)/r.width*100))+'%';
+  },{passive:true});
+  window.addEventListener('mouseup', ()=>{ dragging=null; });
+  window.addEventListener('touchend',()=>{ dragging=null; });
+}
+
+// ── Phone navigation ──
+let curScreen = 0;
+let screenBusy = false;
+
+function goScreen(next, from) {
+  if (from === undefined) from = curScreen;
+  next = parseInt(next); from = parseInt(from);
+  if (next === from) return;
+  if (screenBusy) { curScreen = next; syncAccNav(); return; }
+  screenBusy = true;
+
+  const dir = next > from ? 1 : -1;
+  const T = 'transform .38s cubic-bezier(.4,0,.2,1),opacity .28s ease';
+  const allScreens = document.querySelectorAll('.phone-screen');
+
+  // Step 1: hard-freeze every screen to its correct resting position (no transition)
+  allScreens.forEach((s, i) => {
+    s.style.transition = 'none';
+    s.style.opacity    = i === from ? '1' : '0';
+    s.style.transform  = i === from ? 'translateX(0)' : (i < from ? 'translateX(-100%)' : 'translateX(100%)');
+    s.style.pointerEvents = i === from ? '' : 'none';
+  });
+
+  // Step 2: position the incoming screen off-screen in the right direction
+  const nxt = document.getElementById('s' + next);
+  const cur = document.getElementById('s' + from);
+  if (!nxt || !cur) { screenBusy = false; return; }
+  nxt.style.transform = `translateX(${dir * 100}%)`;
+  nxt.style.opacity   = '0';
+
+  // Step 3: in the next two frames, start the animation
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      cur.style.transition = T;
+      cur.style.transform  = `translateX(${-dir * 100}%)`;
+      cur.style.opacity    = '0';
+
+      nxt.style.transition  = T;
+      nxt.style.transform   = 'translateX(0)';
+      nxt.style.opacity     = '1';
+      nxt.style.pointerEvents = '';
+
+      setTimeout(() => { screenBusy = false; }, 440);
+    });
+  });
+
+  curScreen = next;
+  syncAccNav();
+}
+
+function syncAccNav() {
+  document.querySelectorAll('.acc-item').forEach((a,i) => a.classList.toggle('acc-open', i === curScreen));
+  document.querySelectorAll('.snav').forEach((b,i) => b.classList.toggle('active', i === curScreen));
+}
+
+// ── 3D card lerp ──
+(function init3DCard() {
+  const wrap=document.getElementById('card-3d-wrap');
+  const scene=document.getElementById('card-3d-scene');
+  const card=document.getElementById('card-3d');
+  const shine=document.getElementById('card-shine');
+  const shadowBg=document.getElementById('card-shadow-bg');
+  if (!wrap||!card) return;
+  let tx=0,ty=0,cx=0,cy=0,hov=false,raf=null;
+  const LERP=0.08;
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function tick(){
+    cx=lerp(cx,tx,LERP); cy=lerp(cy,ty,LERP);
+    const mv=Math.abs(cx-tx)>.01||Math.abs(cy-ty)>.01;
+    if(hov){
+      scene.style.transform=`perspective(1200px) rotateX(${cx}deg) rotateY(${cy}deg)`;
+      card.style.boxShadow=`${-cy*1.5}px ${cx*1.5}px 60px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.07) inset`;
+      if(shadowBg) shadowBg.style.transform=`translate(-50%,-44%) scale(.85) translateX(${cy*3}px) translateY(${-cx*2}px)`;
+    }
+    if(mv||hov) raf=requestAnimationFrame(tick); else raf=null;
+  }
+  wrap.addEventListener('mouseenter',()=>{hov=true;card.style.animation='none';if(!raf)raf=requestAnimationFrame(tick);});
+  wrap.addEventListener('mousemove',e=>{
+    const r=card.getBoundingClientRect();
+    const x=e.clientX-r.left,y=e.clientY-r.top;
+    tx=((y-r.height/2)/(r.height/2))*-16;
+    ty=((x-r.width/2)/(r.width/2))*20;
+    shine.style.opacity='1';
+    shine.style.background=`radial-gradient(circle at ${x}px ${y}px,rgba(255,255,255,.2) 0%,transparent 62%)`;
+    if(!raf)raf=requestAnimationFrame(tick);
+  });
+  wrap.addEventListener('mouseleave',()=>{
+    hov=false;tx=0;ty=0;shine.style.opacity='0';
+    if(!raf)raf=requestAnimationFrame(tick);
+    setTimeout(()=>{if(!hov){scene.style.transform='';card.style.animation='';card.style.boxShadow='';if(shadowBg)shadowBg.style.transform='';}},900);
+  });
+})();
+
+// ── Cursor spotlight on dark heroes ──
+['card-hero-glow','journey-hero-glow'].forEach(id => {
+  const glow = document.getElementById(id);
+  if (!glow) return;
+  const hero = glow.parentElement;
+  hero.addEventListener('mousemove', e => {
+    const r=hero.getBoundingClientRect();
+    glow.style.background=`radial-gradient(520px circle at ${e.clientX-r.left}px ${e.clientY-r.top}px, rgba(241,90,36,.11) 0%, transparent 55%)`;
+    glow.style.opacity='1';
+  });
+  hero.addEventListener('mouseleave', ()=>{ glow.style.opacity='0'; });
+});
+
+// ── Magnetic buttons ──
+document.querySelectorAll('.mag-btn').forEach(btn => {
+  btn.addEventListener('mousemove', e => {
+    const r=btn.getBoundingClientRect();
+    btn.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.2}px,${(e.clientY-r.top-r.height/2)*.2}px)`;
+  });
+  btn.addEventListener('mouseleave',()=>{ btn.style.transform=''; });
+});
+
+// ── Scroll progress bar ──
+window.addEventListener('scroll', () => {
+  const s=document.documentElement.scrollTop;
+  const h=document.documentElement.scrollHeight-window.innerHeight;
+  document.getElementById('progress-bar').style.width=(s/h*100)+'%';
+}, {passive:true});
+
+// ── Section IntersectionObserver (dot nav + header + scroll reveal) ──
+const sections = document.querySelectorAll('.scroll-section');
+const dots = document.querySelectorAll('#dot-nav .dot');
+const headerEl = document.getElementById('site-header');
+const headerSection = document.getElementById('header-section-name');
+const sectionTitles = ['Hero','Redesign','Journey','Audit','Before / After'];
+
+let matrixDone=false, swimDone=false, countersDone=false, journeyDrawn=false;
+
+const sectionObs = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (!entry.isIntersecting) return;
+    const idx = Array.from(sections).indexOf(entry.target);
+    dots.forEach((d,di) => d.classList.toggle('active', di===idx));
+    if (headerSection) headerSection.textContent = sectionTitles[idx]||'';
+    const isDark = entry.target.dataset.dark === 'true';
+    headerEl.classList.toggle('on-dark', isDark);
+    headerEl.classList.toggle('scrolled', !isDark);
+    dots.forEach(d => d.classList.toggle('on-light', !isDark));
+
+    // Trigger section-specific animations
+    if (entry.target.id === 'sec-journey' && !journeyDrawn) {
+      journeyDrawn=true;
+      setTimeout(()=>{
+        const p=document.getElementById('emotion-path');
+        const f=document.getElementById('emotion-fill');
+        if(p)p.classList.add('drawn');
+        if(f)f.classList.add('drawn');
+      },300);
+    }
+    if (entry.target.id === 'sec-audit') {
+      if (!countersDone) {
+        countersDone=true;
+        document.querySelectorAll('.count-num').forEach((el,i)=>countUp(el,parseInt(el.dataset.target),i*120));
+      }
+      if (!matrixDone) { matrixDone=true; setTimeout(renderMatrix,200); }
+      if (!swimDone)   { swimDone=true;   setTimeout(animateSwim,350); }
+    }
+  });
+}, {threshold:0.35});
+
+sections.forEach(s => sectionObs.observe(s));
+
+// ── Generic scroll reveal ──
+const revealObs = new IntersectionObserver(entries => {
+  entries.forEach(e => { if(e.isIntersecting){ e.target.classList.add('vis'); revealObs.unobserve(e.target); }});
+}, {threshold:0.1, rootMargin:'0px 0px -40px 0px'});
+
+document.querySelectorAll('.sr,.sr-left,.sr-right').forEach(el=>revealObs.observe(el));
+
+// ── Dot nav scroll ──
+function scrollTo_(id) {
+  document.getElementById(id)?.scrollIntoView({behavior:'smooth'});
+}
+
+// ── Direction-aware hover cards ──
+function getDir(e,el){
+  const r=el.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+  return Math.abs(y/r.height)>Math.abs(x/r.width)?(y>0?'bottom':'top'):(x>0?'right':'left');
+}
+document.querySelectorAll('.info-card').forEach(c=>{
+  if(c._di)return; c._di=true;
+  c.addEventListener('mouseenter',e=>{c.dataset.dir=getDir(e,c);});
+  c.addEventListener('mouseleave',e=>{c.dataset.dir=getDir(e,c);});
+});
+
+// ── Init ──
+renderJourney();
+renderSwim();
+renderBA();
+// Observe newly added BA items for scroll reveal
+setTimeout(()=>{ document.querySelectorAll('.ba-wrap.sr').forEach(el=>revealObs.observe(el)); }, 100);
+
+// ── Continuous background interpolation ──
+(function initBg() {
+  const canvas = document.getElementById('bg-canvas');
+  if (!canvas) return;
+
+  // Colors per section (dark → light → dark → light → light-white)
+  const SEC_COLORS = [
+    {r:14,  g:16,  b:24 },   // Hero:       #0E1018 dark navy
+    {r:245, g:244, b:241},   // Redesign:   #F5F4F1 warm off-white
+    {r:12,  g:14,  b:22 },   // Journey:    #0C0E16 deep dark
+    {r:245, g:244, b:241},   // Audit:      #F5F4F1 warm off-white
+    {r:255, g:255, b:255},   // Compare:    #FFFFFF white
+  ];
+
+  function lerp(a,b,t){ return a+(b-a)*t; }
+  function ease(t){ return t<0.5 ? 2*t*t : -1+(4-2*t)*t; } // ease-in-out
+
+  let curR = SEC_COLORS[0].r, curG = SEC_COLORS[0].g, curB = SEC_COLORS[0].b;
+  let tgtR = curR, tgtG = curG, tgtB = curB;
+  const SPEED = 0.09;
+  let raf = null;
+
+  function tick(){
+    curR = lerp(curR, tgtR, SPEED);
+    curG = lerp(curG, tgtG, SPEED);
+    curB = lerp(curB, tgtB, SPEED);
+    canvas.style.backgroundColor = `rgb(${curR|0},${curG|0},${curB|0})`;
+    const moving = Math.abs(curR-tgtR)>0.15||Math.abs(curG-tgtG)>0.15||Math.abs(curB-tgtB)>0.15;
+    raf = moving ? requestAnimationFrame(tick) : null;
+  }
+
+  function updateTarget() {
+    const secs = document.querySelectorAll('.scroll-section');
+    const vh = window.innerHeight;
+    const scrollY = window.scrollY;
+    const focus = scrollY + vh * 0.5; // use viewport center as reference
+
+    let chosen = 0;
+    secs.forEach((sec, i) => {
+      const top = sec.offsetTop;
+      const bot = top + sec.offsetHeight;
+      if (focus >= top && focus < bot) chosen = i;
+    });
+
+    // Also interpolate between adjacent sections when close to boundary
+    const secEls = Array.from(secs);
+    let finalR = SEC_COLORS[chosen].r;
+    let finalG = SEC_COLORS[chosen].g;
+    let finalB = SEC_COLORS[chosen].b;
+
+    if (chosen < SEC_COLORS.length - 1) {
+      const thisTop = secEls[chosen].offsetTop;
+      const nextTop = secEls[chosen+1] ? secEls[chosen+1].offsetTop : Infinity;
+      const thisH = secEls[chosen].offsetHeight;
+      // Blend over the last 30% of current section + first 30% of next
+      const blendStart = thisTop + thisH * 0.65;
+      const blendEnd   = nextTop + thisH * 0.35;
+      if (focus > blendStart && focus < blendEnd) {
+        const t = ease((focus - blendStart) / (blendEnd - blendStart));
+        const nc = SEC_COLORS[chosen+1];
+        finalR = lerp(SEC_COLORS[chosen].r, nc.r, t);
+        finalG = lerp(SEC_COLORS[chosen].g, nc.g, t);
+        finalB = lerp(SEC_COLORS[chosen].b, nc.b, t);
+      }
+    }
+
+    tgtR = finalR; tgtG = finalG; tgtB = finalB;
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+
+  // Initialize
+  canvas.style.backgroundColor = `rgb(${SEC_COLORS[0].r},${SEC_COLORS[0].g},${SEC_COLORS[0].b})`;
+  window.addEventListener('scroll', updateTarget, {passive:true});
+  window.addEventListener('resize', updateTarget, {passive:true});
+})();
+</script>
+</body>
+</html>
